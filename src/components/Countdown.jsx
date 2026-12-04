@@ -33,13 +33,18 @@ const NL_TIME = new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-d
 
 const pad = (n) => String(n).padStart(2, '0');
 
-function useNow(active) {
+function useNow(intervalMs) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    if (!active) return;
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
-  }, [active]);
+    const tick = () => setNow(new Date());
+    const id = setInterval(tick, intervalMs);
+    // Een iPhone hervat een tab zonder te herladen: dan direct bijwerken.
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [intervalMs]);
   return now;
 }
 
@@ -112,7 +117,7 @@ export function LeadCountdown({ stateKey, label, plate }) {
   const { state } = useStore();
   const value = state[stateKey];
   const target = new Date(value);
-  const now = useNow(true);
+  const now = useNow(1000);
   const parts = diffParts(target, now);
   const ed = useDateEditor(stateKey, value);
 
@@ -148,9 +153,10 @@ export function CountdownRow({ stateKey, label, plate }) {
   const { state } = useStore();
   const value = state[stateKey];
   const target = value ? new Date(value) : null;
-  const now = useNow(false);
+  const now = useNow(30000);
   const ed = useDateEditor(stateKey, value);
-  const days = target ? Math.ceil((target - now) / 86400000) : null;
+  // Zelfde rekenwijze als de grote klok: hele dagen die nog over zijn.
+  const parts = target ? diffParts(target, now) : null;
 
   return (
     <li className="milestone-row">
@@ -163,7 +169,11 @@ export function CountdownRow({ stateKey, label, plate }) {
       <div className="milestone-row-side">
         {target && (
           <span className="milestone-row-days">
-            {days > 0 ? `nog ${days} ${days === 1 ? 'dag' : 'dagen'}` : 'geweest'}
+            {parts.over
+              ? 'geweest'
+              : parts.days > 0
+                ? `nog ${parts.days} ${parts.days === 1 ? 'dag' : 'dagen'}`
+                : `nog ${parts.hours} uur`}
           </span>
         )}
         {target || ed.editing ? (
